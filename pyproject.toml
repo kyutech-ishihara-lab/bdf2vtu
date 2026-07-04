@@ -1,9 +1,10 @@
 [project]
-name = "paraview"
+name = "bdf2vtu"
 version = "0.1.0"
-description = "Add your description here"
+description = "Patran で出力した Nastran BDF を ParaView 用 VTU に変換するスクリプト"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "meshio>=5.3.5",
+    "numpy>=1.26",
 ]
