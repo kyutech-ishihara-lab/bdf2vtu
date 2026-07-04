@@ -7,12 +7,9 @@ import meshio
 import numpy as np
 
 
-def _normalize_cell_block(cell_type: str, data):
-    """Adjust known malformed BDF cell blocks for VTU output compatibility."""
-    if cell_type == "hexahedron" and data.shape[1] == 6:
-        # Some BDF exports label 6-node wedge cells as CHEXA.
-        return "wedge", data
-    return cell_type, data
+# Nastran CHEXA20 orders midside nodes bottom -> vertical -> top (G9-G20),
+# while VTK hexahedron20 expects bottom -> top -> vertical.
+_CHEXA20_TO_VTK = list(range(12)) + [16, 17, 18, 19, 12, 13, 14, 15]
 
 
 def _parse_grid_ids(bdf_path: Path) -> list[int]:
@@ -45,8 +42,11 @@ def _parse_chexa_entries(bdf_path: Path) -> list[tuple[int, list[int]]]:
                 i += 1
                 continue
 
+            if not tokens[1].isdigit():
+                i += 1
+                continue
             eid = int(tokens[1])
-            nodes = [int(t) for t in tokens[3:] if t.lstrip("+-").isdigit()]
+            nodes = [int(t) for t in tokens[3:] if t.isdigit()]
             i += 1
 
             while i < len(lines):
@@ -54,10 +54,14 @@ def _parse_chexa_entries(bdf_path: Path) -> list[tuple[int, list[int]]]:
                 if not cont or cont.startswith("$"):
                     i += 1
                     continue
-                head = cont.split()[0]
-                if not (head[0].isdigit() or head[0] in "+-"):
+                cont_tokens = cont.split()
+                head = cont_tokens[0]
+                if head.startswith("+"):
+                    # Continuation marker field (e.g. "+", "+E12"); not a node id.
+                    cont_tokens = cont_tokens[1:]
+                elif not head[0].isdigit():
                     break
-                nodes.extend(int(t) for t in cont.split() if t.lstrip("+-").isdigit())
+                nodes.extend(int(t) for t in cont_tokens if t.isdigit())
                 i += 1
 
             entries.append((eid, nodes))
@@ -87,7 +91,8 @@ def _repair_chexa_cells_from_bdf(input_path: Path, mesh: meshio.Mesh, linearize:
     for eid, node_ids in chexa_entries:
         if len(node_ids) >= 20:
             try:
-                c20.append([node_to_index[n] for n in node_ids[:20]])
+                vtk_nodes = [node_ids[j] for j in _CHEXA20_TO_VTK]
+                c20.append([node_to_index[n] for n in vtk_nodes])
                 refs20.append(eid)
             except KeyError:
                 continue
@@ -126,36 +131,26 @@ def convert_bdf_to_vtu(input_path: Path, output_path: Path, linearize: bool = Fa
     )
     if has_hexa6:
         repaired = _repair_chexa_cells_from_bdf(input_path, mesh, linearize)
-        if repaired is not None:
-            normalized_cells, repaired_cell_data = repaired
-            out_mesh = meshio.Mesh(
-                points=mesh.points,
-                cells=normalized_cells,
-                point_data=mesh.point_data,
-                cell_data=repaired_cell_data,
-                field_data=mesh.field_data,
-                point_sets=mesh.point_sets,
-                cell_sets=mesh.cell_sets,
+        if repaired is None:
+            raise RuntimeError(
+                f"meshio misread CHEXA cells in {input_path} and the raw BDF "
+                "repair failed (unsupported GRID/CHEXA format?); refusing to "
+                "write a corrupt VTU."
             )
-            meshio.write(output_path, out_mesh)
-            return
+        normalized_cells, repaired_cell_data = repaired
+        out_mesh = meshio.Mesh(
+            points=mesh.points,
+            cells=normalized_cells,
+            point_data=mesh.point_data,
+            cell_data=repaired_cell_data,
+            field_data=mesh.field_data,
+            point_sets=mesh.point_sets,
+            cell_sets=mesh.cell_sets,
+        )
+        meshio.write(output_path, out_mesh)
+        return
 
-    normalized_cells = []
-    for cell_block in mesh.cells:
-        cell_type, cell_data = _normalize_cell_block(cell_block.type, cell_block.data)
-        normalized_cells.append((cell_type, cell_data))
-
-    out_mesh = meshio.Mesh(
-        points=mesh.points,
-        cells=normalized_cells,
-        point_data=mesh.point_data,
-        cell_data=mesh.cell_data,
-        field_data=mesh.field_data,
-        point_sets=mesh.point_sets,
-        cell_sets=mesh.cell_sets,
-    )
-
-    meshio.write(output_path, out_mesh)
+    meshio.write(output_path, mesh)
 
 
 def parse_args() -> argparse.Namespace:
@@ -172,7 +167,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--linearize",
         action="store_true",
-        help="Export quadratic CHEXA20 as linear hexahedron (8-node) to reduce rendering artifacts.",
+        help="Export quadratic CHEXA20 as linear hexahedron (8-node) to reduce file size.",
     )
     return parser.parse_args()
 
