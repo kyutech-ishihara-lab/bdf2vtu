@@ -5,7 +5,7 @@ Patran で作成した `bdf` ファイルを ParaView で読み込める `vtu` �
 ## Patran で `bdf` を出力
 
 1. Meshing  : メッシュを分割
-2. Propaties: 材料特性を付与（ダミー可）
+2. Properties: 材料特性を付与（ダミー可）
 3. Analysis : `bdf` ファイルを出力
    - Action: [Analyze]
    - Object: [Entire Model]
@@ -21,14 +21,20 @@ Patran で作成した `bdf` ファイルを ParaView で読み込める `vtu` �
 
 ```sh
 # 環境のPythonを使って実行
-meshio convert input.bdf output.vtu
+python pat2vtu.py input.bdf output.vtu
 
 # uv パッケージマネージャーを使用
-uv run meshio convert input.bdf output.vtu
+uv run pat2vtu.py input.bdf output.vtu
+
+# 2次要素を1次要素に落としてファイルサイズを削減する場合
+uv run pat2vtu.py input.bdf output.vtu --linearize
 ```
 
 > [!NOTE]
-> `pat2vtu.py` は6面体2次要素を前提としているため、他のメッシュ形式では適切な `vtu` ファイルが生成できません。
+> `meshio convert` を直接使うと Patran 出力の CHEXA(6面体2次要素)の接続情報を
+> 誤読して破損した `vtu` が生成されるため、必ず `pat2vtu.py` を使用すること。
+> `pat2vtu.py` は6面体2次要素の修復を主目的としており、その他の整形式メッシュは
+> meshio 互換の変換にフォールバックする。
 
 ## サンプルファイル
 
@@ -42,7 +48,7 @@ gunzip -k bdf/trans37k.bdf.gz
 ## ParaView に入力
 
 1. [Open] からスクリプトで生成した `vtu` ファイルを選択
-2. Propaties パネルから [Apply] を実行
+2. Properties パネルから [Apply] を実行
 3. Representation から適当なオプションを選択
    - Surface
    - Surface with Edges
