@@ -19,7 +19,7 @@ Patran で作成した `bdf` ファイルを ParaView で読み込める `vtu` �
 
 実行例：
 
-```python
+```sh
 # 環境のPythonを使って実行
 meshio convert input.bdf output.vtu
 
@@ -30,9 +30,18 @@ uv run meshio convert input.bdf output.vtu
 > [!NOTE]
 > `pat2vtu.py` は6面体2次要素を前提としているため、他のメッシュ形式では適切な `vtu` ファイルが生成できません。
 
+## サンプルファイル
+
+`bdf/` にサンプルの `bdf` ファイルを gzip 圧縮して置いている。
+以下のように展開して使用する（元の `.gz` を残す場合は `-k` を付ける）。
+
+```sh
+gunzip -k bdf/trans37k.bdf.gz
+```
+
 ## ParaView に入力
 
-1. [Open] から Patran で出力した `bdf` ファイルを選択
+1. [Open] からスクリプトで生成した `vtu` ファイルを選択
 2. Propaties パネルから [Apply] を実行
 3. Representation から適当なオプションを選択
    - Surface
