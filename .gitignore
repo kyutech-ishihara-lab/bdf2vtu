@@ -2,3 +2,4 @@
 install/
 *.vtu
 bdf/*.bdf
+__pycache__/
